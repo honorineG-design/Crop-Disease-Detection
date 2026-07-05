@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Detect Disease - Crop Disease Detection</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+<nav class="navbar"><a href="index.html" class="brand">&#x1F33E; Crop Disease Detection</a><div id="navLinks" class="nav-links"></div><div id="userMenu"></div></nav>
+<div class="container">
+  <div class="row">
+    <div class="col-6">
+      <div class="card">
+        <div class="card-header">&#x1F4F7; Upload Crop Leaf Image</div>
+        <div class="upload-area" id="dropArea">
+          <div class="placeholder" id="placeholderIcon">
+            <div class="icon">&#x1F33F;</div>
+            <p style="color:#8b949e;">Tap or drag a crop leaf photo here</p>
+            <p style="color:#484f58;font-size:0.8rem;">Supports JPG, PNG, WEBP</p>
+          </div>
+          <canvas id="previewCanvas" style="max-width:220px;max-height:220px;display:none;border-radius:6px;margin:0 auto;"></canvas>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+          <select id="cropType" class="form-select" style="flex:1;min-width:120px;">
+            <option value="">Select crop type (optional)</option>
+            <option value="Maize">&#x1F33D; Maize</option>
+            <option value="Cassava">&#x1F33F; Cassava</option>
+            <option value="Coffee">&#x2615; Coffee</option>
+            <option value="Bean">&#x1F352; Bean</option>
+            <option value="Banana">&#x1F34C; Banana</option>
+            <option value="Sweet Potato">&#x1F360; Sweet Potato</option>
+          </select>
+          <button onclick="runDetection()" class="btn btn-primary" id="detectBtn" disabled>&#x1F50D; Detect</button>
+        </div>
+        <div class="alert alert-info" style="font-size:0.85rem;margin-top:10px;">
+          <strong>&#x1F4DD; Student Task:</strong> Class imbalance means some diseases appear more in training data. Image augmentation (rotation, flipping, zoom) helps balance the dataset and improves model generalization.
+        </div>
+      </div>
+    </div>
+    <div class="col-6" id="resultCol">
+      <div class="card" style="text-align:center;padding:40px 20px;">
+        <div style="font-size:4rem;color:#8b949e;">&#x1F33F;</div>
+        <h4 style="color:#f0f6fc;margin-top:16px;">Upload a Leaf Photo</h4>
+        <p style="color:#8b949e;">Select a crop leaf image from your device. The AI model will analyze visual patterns and identify diseases with confidence scores.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="footer">Smart Crop Disease Detection for Farmers &copy; 2026</div>
+<script src="js/app.js"></script>
+<script src="js/model_data.js"></script>
+<script src="js/model.js"></script>
+<script>
+let uploadedImage = null;
+const dropArea = document.getElementById('dropArea');
+const fileInput = document.getElementById('fileInput');
+const previewCanvas = document.getElementById('previewCanvas');
+const placeholderIcon = document.getElementById('placeholderIcon');
+const detectBtn = document.getElementById('detectBtn');
+const SZ = MODEL_DATA.img_size;
+
+dropArea.addEventListener('click', () => fileInput.click());
+dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('dragover'); });
+dropArea.addEventListener('dragleave', () => dropArea.classList.remove('dragover'));
+dropArea.addEventListener('drop', e => { e.preventDefault(); dropArea.classList.remove('dragover'); if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  if (!file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const img = new Image();
+    img.onload = function() {
+      uploadedImage = img;
+      const ratio = Math.min(220 / img.width, 220 / img.height, 1);
+      const w = Math.round(img.width * ratio), h = Math.round(img.height * ratio);
+      previewCanvas.width = w; previewCanvas.height = h;
+      const ctx = previewCanvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      previewCanvas.style.display = 'block';
+      placeholderIcon.style.display = 'none';
+      detectBtn.disabled = false;
+      document.getElementById('resultCol').innerHTML = `<div class="card" style="text-align:center;padding:30px 20px;"><div style="font-size:3rem;color:#8b949e;">&#x23F3;</div><h4 style="color:#f0f6fc;margin-top:12px;">Ready to Detect</h4><p style="color:#8b949e;">Click "Detect" to analyze the uploaded leaf image using the neural network.</p></div>`;
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function runDetection() {
+  if (!uploadedImage) return;
+  const offscreen = document.createElement('canvas');
+  offscreen.width = SZ; offscreen.height = SZ;
+  const offCtx = offscreen.getContext('2d');
+  offCtx.drawImage(uploadedImage, 0, 0, SZ, SZ);
+  const result = CROP.predictFromCanvas(offscreen);
+  const treatment = CROP.getTreatment(result.disease);
+  const cropType = document.getElementById('cropType').value || 'Unknown';
+  const maxConf = (result.probabilities[result.classIndex] * 100).toFixed(1);
+  const sorted = result.probabilities.map((p, i) => ({ disease: MODEL_DATA.classes[i], prob: p })).sort((a, b) => b.prob - a.prob);
+  const det = {
+    id: APP.generateId(),
+    userId: (APP.getCurrent() || { id: 'anon' }).id,
+    username: (APP.getCurrent() || { username: 'guest' }).username,
+    disease: result.disease,
+    status: treatment.status,
+    confidence: parseFloat(maxConf),
+    cropType: cropType,
+    date: new Date().toISOString()
+  };
+  let dets = APP.getDetections(); dets.push(det); APP.setDetections(dets);
+  document.getElementById('resultCol').innerHTML = `
+    <div class="card" style="border-color:${treatment.status === 'Healthy' ? '#3fb950' : '#d29922'};">
+      <div class="card-header" style="justify-content:center;">&#x1F50D; Detection Result</div>
+      <div style="text-align:center;padding:8px;">
+        <div style="font-size:1.5rem;font-weight:700;color:#f0f6fc;">${result.disease.replace(/_/g, ' ')}</div>
+        <div style="margin-top:4px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          <span class="badge ${treatment.status === 'Healthy' ? 'badge-success' : 'badge-danger'}" style="font-size:0.85rem;">${treatment.status}</span>
+          <span class="badge badge-info" style="font-size:0.85rem;">${maxConf}% Confidence</span>
+          <span class="badge badge-info" style="font-size:0.85rem;">${cropType || 'Leaf'}</span>
+        </div>
+        <div style="margin-top:12px;">
+          <h5 style="color:#f0f6fc;font-size:0.85rem;margin-bottom:4px;">&#x1F4CA; Confidence Scores</h5>
+          ${sorted.slice(0, 5).map(s => {
+            const pct = (s.prob * 100).toFixed(1);
+            const barColor = s.disease === result.disease ? '#238636' : '#58a6ff';
+            return `<div class="confidence-bar" style="margin:2px 0;"><span class="label" style="width:40px;font-size:0.75rem;">${s.disease.split('_').pop().slice(0, 6)}</span><div class="track"><div class="fill" style="width:${pct}%;background:${barColor};font-size:0.65rem;">${pct}%</div></div></div>`;
+          }).join('')}
+        </div>
+        <div style="margin-top:12px;text-align:left;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;">
+          <strong style="color:#f0f6fc;font-size:0.9rem;">&#x1F4A1; Recommendation:</strong>
+          <p style="color:#c9d1d9;font-size:0.85rem;margin-top:4px;">${treatment.action}</p>
+          <p style="color:#8b949e;font-size:0.8rem;margin-top:4px;"><strong>Prevention:</strong> ${treatment.prevention}</p>
+        </div>
+        <a href="treatments.html" class="btn btn-outline" style="margin-top:10px;justify-content:center;width:100%;">&#x1F4D6; View All Treatments</a>
+      </div>
+    </div>
+  `;
+}
+</script>
+<style>.confidence-bar{margin:2px 0;display:flex;align-items:center;gap:6px}.confidence-bar .label{text-align:right;font-weight:600;color:#f0f6fc}.confidence-bar .track{flex:1;height:18px;background:#21262d;border-radius:4px;overflow:hidden}.confidence-bar .fill{height:100%;border-radius:4px;transition:width .5s;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;color:#fff;font-weight:600}</style>
+</body>
+</html>

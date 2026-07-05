@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard - Crop Disease</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+<nav class="navbar"><a href="index.html" class="brand">&#x1F33E; Crop Disease Detection</a><div id="navLinks" class="nav-links"></div><div id="userMenu"></div></nav>
+<div class="container">
+  <h3 style="color:#f0f6fc;margin-bottom:16px;">&#x1F4CA; Farmer Dashboard</h3>
+  <div class="row" id="dashStats"></div>
+  <div class="row" style="margin-top:8px;">
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4C8; Disease Distribution</div><div id="distChart" style="height:250px;"></div></div></div>
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4AD; Detection Confidence</div><div id="confOverTime" style="height:250px;"></div></div></div>
+  </div>
+  <div class="card"><div class="card-header">&#x1F4CB; Recent Detections</div><div id="recentDetections" style="max-height:320px;overflow-y:auto;"></div></div>
+</div>
+<div class="footer">Smart Crop Disease Detection for Farmers &copy; 2026</div>
+<script src="js/app.js"></script>
+<script>
+if (!APP.requireAuth()) {}
+document.addEventListener('DOMContentLoaded', () => {
+  const dets = APP.getDetections();
+  const cur = APP.getCurrent();
+  const mine = dets.filter(d => d.userId === cur.id);
+  const healthy = mine.filter(d => d.status === 'Healthy').length;
+  const diseased = mine.filter(d => d.status === 'Diseased').length;
+  const total = mine.length;
+  document.getElementById('dashStats').innerHTML = `
+    <div class="col-3"><div class="card stat-card" style="border-color:#238636;"><div class="value" style="color:#3fb950;">${total}</div><div class="label">Scans</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#3fb950;"><div class="value" style="color:#3fb950;">${healthy}</div><div class="label">Healthy</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#f85149;"><div class="value" style="color:#f85149;">${diseased}</div><div class="label">Diseased</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#d29922;"><div class="value" style="color:#d29922;">${cur.farm || '--'}</div><div class="label">Farm Location</div></div></div>
+  `;
+  const diseaseCounts = {};
+  mine.forEach(d => { diseaseCounts[d.disease] = (diseaseCounts[d.disease] || 0) + 1; });
+  const labels = Object.keys(diseaseCounts);
+  const values = Object.values(diseaseCounts);
+  const colors = labels.map(l => l.startsWith('Healthy') ? '#3fb950' : '#f85149');
+  Plotly.newPlot('distChart', [{labels, values, type: 'pie', marker: {colors}, textinfo: 'label+percent', textposition: 'outside', hovertemplate: '%{label}<br>%{value} scans (%{percent})<extra></extra>'}], {
+    paper_bgcolor: '#161b22', font: {color: '#8b949e'}, margin: {l: 10, r: 10, t: 10, b: 10}, showlegend: false
+  }, {responsive: true, displayModeBar: false});
+  const dates = mine.slice(-20).map(d => APP.formatDate(d.date).split(',')[0]);
+  const confs = mine.slice(-20).map(d => d.confidence);
+  Plotly.newPlot('confOverTime', [{x: dates, y: confs, type: 'scatter', mode: 'lines+markers', line: {color: '#58a6ff', shape: 'spline'}, marker: {color: '#58a6ff'}, hovertemplate: '%{x}<br>Confidence: %{y}%<extra></extra>'}], {
+    paper_bgcolor: '#161b22', plot_bgcolor: '#161b22', font: {color: '#8b949e'},
+    xaxis: {gridcolor: '#21262d'}, yaxis: {gridcolor: '#21262d', range: [0, 100], title: 'Confidence %'},
+    margin: {l: 40, r: 20, t: 10, b: 40}
+  }, {responsive: true, displayModeBar: false});
+  const recent = mine.slice(-10).reverse();
+  document.getElementById('recentDetections').innerHTML = recent.length === 0
+    ? '<div style="text-align:center;padding:20px;color:#8b949e;">No crop scans yet. Go to <a href="detect.html" style="color:#58a6ff;">Detect Disease</a> to upload a leaf image.</div>'
+    : `<table><thead><tr><th>Crop</th><th>Diagnosis</th><th>Confidence</th><th>Status</th><th>Date</th></tr></thead><tbody>${
+      recent.map(r => `<tr><td><small style="color:#f0f6fc;">${r.cropType || 'Leaf'}</small></td><td><small>${r.disease}</small></td><td><small>${r.confidence}%</small></td><td><span class="badge ${r.status === 'Healthy' ? 'badge-success' : 'badge-danger'}">${r.status}</span></td><td><small>${APP.formatDate(r.date)}</small></td></tr>`).join('')
+    }</tbody></table>`;
+});
+</script>
+</body>
+</html>

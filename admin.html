@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - Crop Disease</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+<nav class="navbar"><a href="index.html" class="brand">&#x1F33E; Crop Disease Detection</a><div id="navLinks" class="nav-links"></div><div id="userMenu"></div></nav>
+<div class="container">
+  <h3 style="color:#f0f6fc;margin-bottom:16px;">&#x1F6E1;&#xFE0F; Admin Panel</h3>
+  <div class="row" id="adminStats"></div>
+  <div class="row" style="margin-top:12px;">
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F465; Registered Farmers</div><div id="usersTable" style="max-height:300px;overflow-y:auto;"></div></div></div>
+    <div class="col-6"><div class="card"><div class="card-header">&#x1F4C8; Disease Prevalence</div><div id="prevChart" style="height:250px;"></div></div></div>
+  </div>
+  <div class="card"><div class="card-header">&#x1F4CB; All Detections</div><div id="allDetections" style="max-height:400px;overflow-y:auto;"></div></div>
+</div>
+<div class="footer">Smart Crop Disease Detection for Farmers &copy; 2026</div>
+<script src="js/app.js"></script>
+<script>
+if (!APP.requireAdmin()) {}
+document.addEventListener('DOMContentLoaded', () => {
+  const users = APP.getUsers();
+  const dets = APP.getDetections();
+  const diseased = dets.filter(d => d.status === 'Diseased').length;
+  const healthy = dets.filter(d => d.status === 'Healthy').length;
+  document.getElementById('adminStats').innerHTML = `
+    <div class="col-3"><div class="card stat-card" style="border-color:#238636;"><div class="value" style="color:#3fb950;">${users.length}</div><div class="label">Farmers</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#58a6ff;"><div class="value" style="color:#58a6ff;">${dets.length}</div><div class="label">Scans</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#f85149;"><div class="value" style="color:#f85149;">${diseased}</div><div class="label">Diseased</div></div></div>
+    <div class="col-3"><div class="card stat-card" style="border-color:#3fb950;"><div class="value" style="color:#3fb950;">${healthy}</div><div class="label">Healthy</div></div></div>
+  `;
+  document.getElementById('usersTable').innerHTML = `<table><thead><tr><th>Username</th><th>Role</th><th>Farm</th><th>Scans</th></tr></thead><tbody>${
+    users.map(u => {
+      const cnt = dets.filter(d => d.userId === u.id).length;
+      return `<tr><td><small>${u.username}</small></td><td><span class="badge ${u.role==='admin'?'badge-warning':'badge-info'}">${u.role}</span></td><td><small>${u.farm || '--'}</small></td><td><small>${cnt}</small></td></tr>`;
+    }).join('')
+  }</tbody></table>`;
+  const dc = {}; dets.forEach(d => { dc[d.disease] = (dc[d.disease] || 0) + 1; });
+  const keys = Object.keys(dc), vals = Object.values(dc);
+  const colors2 = keys.map(k => k.startsWith('Healthy') ? '#3fb950' : '#f85149');
+  Plotly.newPlot('prevChart', [{labels: keys.map(k => k.replace(/_/g, ' ')), values: vals, type: 'bar', marker: {color: colors2}, hovertemplate: '%{x}<br>%{y} cases<extra></extra>'}], {
+    paper_bgcolor: '#161b22', plot_bgcolor: '#161b22', font: {color: '#8b949e'},
+    xaxis: {gridcolor: '#21262d'}, yaxis: {gridcolor: '#21262d', title: 'Cases'},
+    margin: {l: 40, r: 20, t: 10, b: 60}
+  }, {responsive: true, displayModeBar: false});
+  document.getElementById('allDetections').innerHTML = dets.length === 0
+    ? '<div style="text-align:center;padding:20px;color:#8b949e;">No detections</div>'
+    : `<table><thead><tr><th>Farmer</th><th>Crop</th><th>Diagnosis</th><th>Confidence</th><th>Status</th><th>Date</th></tr></thead><tbody>${
+      dets.slice().reverse().slice(0, 100).map(d => `<tr><td><small>${d.username||'?'}</small></td><td><small>${d.cropType||'Leaf'}</small></td><td><small>${d.disease.replace(/_/g, ' ')}</small></td><td><small>${d.confidence}%</small></td><td><span class="badge ${d.status === 'Healthy' ? 'badge-success' : 'badge-danger'}">${d.status}</span></td><td><small>${APP.formatDate(d.date)}</small></td></tr>`).join('')
+    }</tbody></table>`;
+});
+</script>
+</body>
+</html>

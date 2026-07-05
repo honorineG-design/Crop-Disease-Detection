@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Treatments - Crop Disease</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav class="navbar"><a href="index.html" class="brand">&#x1F33E; Crop Disease Detection</a><div id="navLinks" class="nav-links"></div><div id="userMenu"></div></nav>
+<div class="container">
+  <h3 style="color:#f0f6fc;margin-bottom:16px;">&#x1F4D6; Disease Treatment Guide</h3>
+  <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
+    <input type="text" id="searchTx" class="form-control" placeholder="&#x1F50D; Search disease or crop..." style="flex:1;min-width:200px;" oninput="filterTreatments()">
+    <select id="filterStatus" class="form-select" style="width:auto;" onchange="filterTreatments()">
+      <option value="all">All</option><option value="Healthy">Healthy Only</option><option value="Diseased">Diseased Only</option>
+    </select>
+  </div>
+  <div id="treatmentList" class="row"></div>
+</div>
+<div class="footer">Smart Crop Disease Detection for Farmers &copy; 2026</div>
+<script src="js/app.js"></script>
+<script src="js/model_data.js"></script>
+<script src="js/model.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  window.allDiseases = [...new Set([...MODEL_DATA.classes])];
+  renderTreatments(allDiseases);
+});
+function renderTreatments(diseases) {
+  const container = document.getElementById('treatmentList');
+  container.innerHTML = diseases.map(d => {
+    const t = CROP.getTreatment(d);
+    const isHealthy = t.status === 'Healthy';
+    return `<div class="col-6"><div class="card treatment-card" style="border-left-color:${isHealthy ? '#3fb950' : '#d29922'};">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:#f0f6fc;font-size:1rem;">${d.replace(/_/g, ' ')}</strong>
+        <span class="badge ${isHealthy ? 'badge-success' : 'badge-danger'}">${t.status}</span>
+      </div>
+      <p style="color:#c9d1d9;font-size:0.85rem;margin-bottom:4px;"><strong>&#x1F4A1; Action:</strong> ${t.action}</p>
+      <p style="color:#8b949e;font-size:0.8rem;"><strong>&#x1F6E1;&#xFE0F; Prevention:</strong> ${t.prevention}</p>
+    </div></div>`;
+  }).join('');
+}
+function filterTreatments() {
+  const q = document.getElementById('searchTx').value.toLowerCase();
+  const s = document.getElementById('filterStatus').value;
+  const filtered = allDiseases.filter(d => {
+    const t = CROP.getTreatment(d);
+    if (s !== 'all' && t.status !== s) return false;
+    if (q && !d.toLowerCase().includes(q) && !t.action.toLowerCase().includes(q) && !t.prevention.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  renderTreatments(filtered);
+}
+</script>
+</body>
+</html>
